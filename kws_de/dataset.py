@@ -192,6 +192,8 @@ def build(  # pragma: no cover - I/O
         speakers=speakers,
         shift_ms=shift_ms,
         context_mix=context_mix,
+        dedupe=dedupe,
+        synthetic_level=synthetic_level,
     )
     suffix = out_prefix.removeprefix("features")
     (config.DATA_DIR / f"manifest{suffix}.json").write_text(
