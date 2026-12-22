@@ -143,6 +143,13 @@ def split_by_speaker(clips_with_speakers: dict, rng, test_frac: float = 0.2, *, 
     return train_clips, test_clips
 
 
+def split_key(speaker: str) -> str:
+    """The person a clip counts as in the split. A zero-shot clone
+    (``tts:<engine>:clone:<source speaker>``) counts as its source: otherwise a voice can be
+    held out as real clips and trained on as a clone (E76)."""
+    return speaker.partition(":clone:")[2] or speaker
+
+
 def split_three_way(
     clips_with_speakers: dict,
     rng,
@@ -158,9 +165,11 @@ def split_three_way(
     clips and their `_unknown_` negatives sharing one `rec:<spk>` id, still lands in
     exactly one split). Fractions are of the speaker set (val_frac, test_frac; the rest
     is train). Val exists alongside `split_by_speaker`'s train/test so model selection
-    never touches test. See `split_by_speaker` for the two-way version and the
-    `keep_speaker` semantics this mirrors."""
-    all_speakers = sorted({spk for items in clips_with_speakers.values() for _, spk in items})
+    never touches test. Cloned voices follow their source speaker (`split_key`). See
+    `split_by_speaker` for the two-way version and the `keep_speaker` semantics this mirrors."""
+    all_speakers = sorted(
+        {split_key(spk) for items in clips_with_speakers.values() for _, spk in items}
+    )
     order = rng.permutation(len(all_speakers))
     n = len(all_speakers)
     n_val = round(n * val_frac) if n else 0
@@ -177,7 +186,7 @@ def split_three_way(
     for label, items in clips_with_speakers.items():
 
         def pick(keep, items=items):
-            return [(c, s) if keep_speaker else c for c, s in items if s in keep]
+            return [(c, s) if keep_speaker else c for c, s in items if split_key(s) in keep]
 
         val[label] = pick(val_s)
         test[label] = pick(test_s)

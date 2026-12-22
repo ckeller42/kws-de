@@ -120,14 +120,12 @@ def engine_voices(engine: str) -> list[str]:
 
 
 def available_engines() -> list[str]:  # pragma: no cover - probes optional backends
-    """Which TTS engines can actually run here. ``say`` is assumed on macOS; the rest are
-    included only if their Python backend imports."""
+    """Which TTS engines can actually run here: those whose Python backend imports.
+    ``say`` is never a default (E74: its clips were one voice under nine names); ask for
+    it explicitly with ``KWS_TTS_ENGINES=say``."""
     import importlib.util
-    import sys
 
     engines = []
-    if sys.platform == "darwin":
-        engines.append("say")
     for name, mod in (("piper", "piper"), ("parler", "parler_tts"), ("xtts", "TTS")):
         if importlib.util.find_spec(mod) is not None:
             engines.append(name)
