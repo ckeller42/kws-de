@@ -87,7 +87,7 @@ def main() -> None:
                 (np.abs(x) > 0.99).sum() > 10
             )
             issues[("DC offset (|mean| > 0.02)", k)] += int(abs(float(x.mean())) > 0.02)
-            if w == "_unknown_":
+            if w == "_unknown_" or w not in labels:
                 continue
             # The window the build feeds: pad at the end, keep the first second
             # (kws_de.data._random_shift), then shift by up to +/-200 ms.

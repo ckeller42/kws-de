@@ -65,7 +65,8 @@ def test_build_persists_tts_filled_clips_to_cache(tmp_path, monkeypatch):
 
     monkeypatch.setattr(dataset, "_fill_with_tts", fake_fill_with_tts)
 
-    dataset.build(seed=0)
+    manifest = dataset.build(seed=0, dedupe=True, synthetic_level=(-36.0, -24.0))
+    assert manifest["dedupe"] is True and manifest["synthetic_level"] == (-36.0, -24.0)
 
     with open(tmp_path / "raw_clips_merged.pkl", "rb") as fh:  # noqa: S301
         saved = pickle.load(fh)

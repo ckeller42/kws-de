@@ -20,6 +20,8 @@ def build_manifest(
     speakers: dict[str, list[str]] | None = None,
     shift_ms: int = 200,
     context_mix: int = 0,
+    dedupe: bool = False,
+    synthetic_level: tuple[float, float] | None = None,
 ) -> dict:
     """`splits` maps "train"/"val"/"test" -> (X, y, is_tts). Returns a
     JSON-serialisable dict: seed, built_at (ISO-8601 UTC, when this manifest was
@@ -36,11 +38,14 @@ def build_manifest(
     or config.toml; None when unset), so a
     build without van-cabin augmentation is visible in its manifest. "shift_ms" is
     the ±time-shift range of the clean/noisy word rows (`kws-dataset build --shift-ms`);
-    "context_mix" the K of `--context-mix` (0 = no multi-word context rows)."""
+    "context_mix" the K of `--context-mix` (0 = no multi-word context rows); "dedupe" and
+    "synthetic_level" the options of the same names."""
     out: dict = {
         "seed": seed,
         "shift_ms": shift_ms,
         "context_mix": context_mix,
+        "dedupe": dedupe,
+        "synthetic_level": synthetic_level,
         "built_at": datetime.now(UTC).isoformat(),
         "van_dirs": [
             str(d) if d is not None else None for d in (config.noise_dir(), config.rir_dir())
