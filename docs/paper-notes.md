@@ -5806,7 +5806,7 @@ Recall by kind of row on the new test split (INT8, argmax):
 - **The shortcut is real.** The E76 models call only 10–17 % of synthetic non-commands
   `_unknown_`, against 60–62 % of real ones. Part of that gap may be the items, which were chosen
   to sound like commands; the deployed model finds them harder too.
-- **The real-row loss is all in `_unknown_`.** Real-command recall stays about where it was; real
+- **The real-row loss is mostly in `_unknown_`.** Real-command recall is 0.754 and 0.727; real
   `_unknown_` recall falls by about 0.11.
 - **Likely cause: class weighting.** Training weights classes by inverse frequency, so more
   `_unknown_` rows do not give the class more weight. The build turned the clips into 12,304
