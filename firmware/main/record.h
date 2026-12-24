@@ -27,6 +27,8 @@ typedef enum {
                                         2 reads per word); session ends when it's exhausted (#136). */
     REC_CMD_START_LIGHT_SESSION, /**< Bump the speaker id, start the "Licht" set (PROMPT_LIGHT: "Hey Bus,
                                         Licht an" / "... aus", KWS_LIGHT_TAKES takes each); ends when exhausted (#136). */
+    REC_CMD_START_EVERYDAY_SESSION, /**< Bump the speaker id, start the "Alltag" set (PROMPT_EVERYDAY,
+                                        one take per sentence, filed as negatives); ends when exhausted (#141). */
     REC_CMD_PAUSE,               /**< Pause the recorder (goes idle, waits for a command). */
     REC_CMD_FIELD_TAKE,          /**< Assist mode: copy one field take out of the audio ring and save it.
                                       The payload is set by record_post_field_take(). */

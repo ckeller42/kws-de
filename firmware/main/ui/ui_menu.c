@@ -34,12 +34,13 @@ static void on_record_elicit(lv_event_t *e) { (void)e; app_set_mode(UI_MODE_RECO
 static void on_record_scene(lv_event_t *e) { (void)e; app_set_mode(UI_MODE_RECORD_SCENE); }
 static void on_record_words(lv_event_t *e) { (void)e; app_set_mode(UI_MODE_RECORD_WORDS); }
 static void on_record_light(lv_event_t *e) { (void)e; app_set_mode(UI_MODE_RECORD_LIGHT); }
+static void on_record_everyday(lv_event_t *e) { (void)e; app_set_mode(UI_MODE_RECORD_EVERYDAY); }
 static void on_usb(lv_event_t *e)         { (void)e; app_set_mode(UI_MODE_USB); }
 static void on_menu(lv_event_t *e)        { (void)e; app_set_mode(UI_MODE_MENU); }
 
 /* Boot screen and every mode's "back" destination: a small title line over a
-   single column of ten full-width touch targets, one per mode. Dark theme
-   matching the record screen. Fits 320x240: rows 24..233 x 10..310, 20 px
+   single column of eleven full-width touch targets, one per mode. Dark theme
+   matching the record screen. Fits 320x240: rows 24..232 x 10..310, 18 px
    tall with a 1 px gap. Assistant first: it is the one that is meant to be
    used, the others are measurement and data-collection modes. */
 void ui_show_menu(void)
@@ -64,10 +65,11 @@ void ui_show_menu(void)
         {"Szenen aufnehmen", on_record_scene},
         {"Einzelwort aufnehmen", on_record_words},
         {"Licht aufnehmen", on_record_light},
+        {"Alltag aufnehmen", on_record_everyday},
         {"USB", on_usb},
     };
     for (int i = 0; i < (int)(sizeof rows / sizeof *rows); i++)
-        big_button(scr, rows[i].txt, rows[i].cb, 10, 24 + i * 21, 300, 20);
+        big_button(scr, rows[i].txt, rows[i].cb, 10, 24 + i * 19, 300, 18);
 
     lv_screen_load(scr);
     bsp_display_unlock();

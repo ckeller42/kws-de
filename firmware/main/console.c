@@ -31,6 +31,7 @@ static const char *mode_name(ui_mode_t m)
     case UI_MODE_RECORD_SCENE:  return "recordscene";
     case UI_MODE_RECORD_WORDS:  return "recordwords";
     case UI_MODE_RECORD_LIGHT:  return "recordlight";
+    case UI_MODE_RECORD_EVERYDAY: return "recordeveryday";
     case UI_MODE_USB:           return "usb";
     case UI_MODE_RECOGNISE:   return "recognise";
     case UI_MODE_WAKE:        return "wake";
@@ -67,6 +68,7 @@ static void handle_line(char *line)
         else if (strcmp(arg, "recordscene") == 0) m = UI_MODE_RECORD_SCENE;
         else if (strcmp(arg, "recordwords") == 0) m = UI_MODE_RECORD_WORDS;
         else if (strcmp(arg, "recordlight") == 0) m = UI_MODE_RECORD_LIGHT;
+        else if (strcmp(arg, "recordeveryday") == 0) m = UI_MODE_RECORD_EVERYDAY;
         else if (strcmp(arg, "recognise") == 0) m = UI_MODE_RECOGNISE;
         else if (strcmp(arg, "wake") == 0) m = UI_MODE_WAKE;
         else if (strcmp(arg, "assist") == 0) m = UI_MODE_ASSIST;
@@ -137,7 +139,8 @@ static void handle_line(char *line)
         if (li[0]) printf("intent %s\n", li);
         if (m == UI_MODE_RECORD || m == UI_MODE_RECORD_WAKE ||
             m == UI_MODE_RECORD_ELICIT || m == UI_MODE_RECORD_SCENE ||
-            m == UI_MODE_RECORD_WORDS || m == UI_MODE_RECORD_LIGHT)
+            m == UI_MODE_RECORD_WORDS || m == UI_MODE_RECORD_LIGHT ||
+            m == UI_MODE_RECORD_EVERYDAY)
             printf("phase %s index %d count %d speaker %s\n",
                    phase_name(st.phase), st.index, st.count, st.speaker);
         printf("ok\n");
