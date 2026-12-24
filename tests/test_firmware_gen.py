@@ -27,6 +27,22 @@ def test_negative_prompts_exclude_fused_scene_trigger_words():
         assert not (set(p.lower().split()) & single_word_triggers), p
 
 
+def test_everyday_prompts_are_new_and_pass_the_negatives_gate():
+    """The Alltag set (#141): no command word (QC's own gate), no scene trigger,
+    no sentence the negative set already has, and slugs that file apart."""
+    from kws_de.qc import content_gate, normalise, vocab
+
+    everyday = config.EVERYDAY_PROMPTS
+    slugs = {firmware_gen.slug(p) for p in everyday}
+    assert len(slugs) == len(everyday) == 60
+    assert not slugs & {firmware_gen.slug(p) for p in config.NEGATIVE_PROMPTS}
+    triggers = {firmware_gen.slug(t) for t in config.SCENE_TRIGGER_PROMPTS.values()}
+    for p in everyday:
+        assert content_gate("negatives", "", p) == (1.0, None), p
+        assert not set(normalise(p)) & set(vocab()), p
+        assert not any(t in firmware_gen.slug(p) for t in triggers), p
+
+
 def test_slug_is_ascii_and_stable():
     assert firmware_gen.slug("Kühlschrank") == "kuehlschrank"
     assert firmware_gen.slug("Licht Außen an") == "licht-aussen-an"
@@ -64,6 +80,20 @@ def test_elicit_prompts_match_situations_and_parse_to_the_expected_intent():
         assert slug == firmware_gen.slug(want_intent)
         got = field_intent(normalise(intent))
         assert isinstance(got, Intent), (intent, got)
+
+
+def test_light_prompts_say_the_wake_word_and_parse_to_licht_an_aus():
+    """The Licht set (#136): each display starts with the wake word, and its
+    expected intent parses (the QC elicit path) to Licht an / Licht aus."""
+    from kws_de.grammar import Intent
+    from kws_de.qc import field_intent, normalise
+
+    light = firmware_gen.light_prompts()
+    assert [i for _, _, i in light] == ["Licht an", "Licht aus"]
+    for display, slug, intent in light:
+        assert display.startswith(config.WAKE_WORD)
+        assert slug == firmware_gen.slug(display)
+        assert field_intent(normalise(intent)) == Intent("Licht", None, intent.split()[1])
 
 
 def test_scene_prompts_are_the_trigger_spellings_slugged_and_qc_recovers_the_token():

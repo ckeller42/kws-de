@@ -332,6 +332,11 @@ work on a microcontroller is mostly building the instrument.
   off-by-one there first: decrement-then-check let a sustained word re-fire) that
   conflated same-word debounce and next-word gating into one cooldown knob and could
   not satisfy both at once (see §3 E3).
+- Guided on-device recorder as the data protocol (`firmware/README.md`): read sentences plus
+  negatives, wake word, elicited answers, scene triggers, (#141) 60 more everyday sentences, and
+  (#136) isolated words and the light-only commands read whole with the wake word ("Hey Bus,
+  Licht an/aus", 10 takes each — the enrollment and device-test positives of E71/E75). Every
+  take is QC'd against the prompt or the expected intent before it is filed (`kws_de.qc`).
 
 ## 5. War stories / lessons (talk material)
 
@@ -342,6 +347,10 @@ work on a microcontroller is mostly building the instrument.
   12-way thread pool → whole data build hung at 0.1 % CPU. Bound every external call.
 - **`python -m pkg.mod` ≠ console script** when the module lacks a `__main__` block —
   an entire train→export→eval chain "succeeded" as a no-op. Verify artifacts, not exit codes.
+- **A Python minor version broke training, not the model:** tf_keras 2.18 seeds with
+  `randint(1, 1e9)`; Python 3.12 rejects the float, so every run failed at model build and
+  training stayed pinned to 3.11. A `random.Random` subclass that casts the bounds
+  (`kws_de.model.set_random_seed`) fixes it with the same seed sequence (#128).
 - **License landscape for German TTS** (HF survey): permissive core = Piper + Parler-TTS
   (Apache); XTTS-v2/MMS are non-commercial — matters for a public/commercial artifact.
 - **The model learned the noise floor, not the words:** `build_dataset` added command-word
@@ -5631,6 +5640,232 @@ boot-time free figure are the firmware CI job's and the owner's to confirm.
 handles that on paper and in the parity cases, not yet on a real window. Flashing this firmware as
 is (`86b7105e`, floor 0.25) is the measured 36/247-at-0-FA configuration; deploying gain2 s1 means
 exporting it into `gen/` and setting the floor to 0.10 in the same change.
+
+### E74 — raw-clip audit: the `say` pool is one voice, and its twins leak across the split (2026-11-21, exp/e74-data-audit)
+
+Audit of `raw_clips_v3.pkl` (sha256 `6a63151a…`, 5,434 clips; 6,303 with the merged QC-approved
+recordings) with `scripts/audit-raw-clips.py` (read-only; prints every table below). Each finding of
+the first, ad-hoc audit (#129), confirmed or rejected:
+
+| finding | verdict |
+|---|---|
+| 15 of 21 command classes have no MSWC speech; TTS is 71–98 % of their clips | **confirmed** (MSWC only for `Licht`, `Kühlschrank`, `Heizung`, `Außen`, `aus`, `auf`) |
+| 2,666 `say` clips = 120 waveforms | **confirmed, and worse**: 119 of the 120 groups carry all nine voice ids, so the nine "voices" are one set of waveforms at about seven rates (2–7 per word). Why `say` gave the same audio for every voice name cannot be tested on this host (#131) |
+| TTS at −16 to −19 dBFS, real at −30 to −34 | confirmed (`say` −18.6, Piper −16.0, MSWC −29.9, device −34.0); `--synthetic-level` (E67/E68) already removes it |
+| 1,630 clips with speech at the window edge (cut words) | **count confirmed, but it includes the 636 clips of the retired class `Wasser`; cause split in two** (command words only): 1,131 of 2,333 `say` clips have speech in the first 50 ms (no lead-in, so a negative ±200 ms shift cuts the onset; only 72 at the end), and Piper clips are long (median 1.8 s, 291 of 387 over 1 s) while the build keeps the first second — 100 Piper clips have more than half their energy after it |
+| 132 clips below −50 dBFS, 18 DC offset, 8 clipped | confirmed, no action: the quiet ones are real speech (117 MSWC, 11 device recordings, 4 context cuts), the DC offsets are all Piper, the clipped ones MSWC |
+| all TTS and 38 MSWC clips not 16,000 samples | confirmed (3,094); the build pads at the end and keeps the first 16,000 samples (`kws_de.data._random_shift`) — the Piper truncation above |
+| Piper: 390 clips from 108 voices | confirmed (390 distinct waveforms); the first audit's per-label voice counts were wrong (it grouped all voices as one) |
+
+**The leak.** The speaker id of a TTS clip is its voice, and the split is speaker-disjoint. With nine
+voice ids on one waveform, every val/test `say` clip has an exact twin in train: seed 0 val 270/270,
+test 260/260 (class labels; seeds 1 and 2 the same, or no `say` in test at all). The cache as of 7 October
+(sha256 `015c8c4e…`, the copy kept from before the first run on this host, 5,338 clips) carries
+the same 120-waveform pool and the same leak (seed 0: test 523/523), so E68's 0.898 on
+level-matched TTS rows most likely measured recall of training clips, not unseen voices. The deploy rule is not affected:
+it reads the guided scoreboard and the REAL test rows.
+
+**Fix: `kws-dataset build --dedupe`** drops exact duplicate waveforms after the split (first copy in
+train; any val/test clip already in train). The speaker draw does not change, so the real rows are
+the same clips. Opt-in, so a default build still leaks; making it the default is the owner's call. `say` cannot be regenerated on Linux: #131.
+
+**A/B under the deploy rule.** Same cache copy (top-up off, `KWS_TTS_ENGINES=" "`), same split seed
+0, `--synthetic-level -36 -24` (the E68 gain2 recipe), deployed training recipe, training seeds 0/1,
+one build per arm: A without, B with `--dedupe` (2,546 clips dropped, 317 of them of
+retired labels that build no rows; 33,524 → 19,932 train rows).
+The deployed model is scored on each arm's own test split: the dedupe changes the augmentation
+draws, so the real rows are the same clips with different noise. Scoring:
+`scripts/recipe-grid.py` `score()`/`passes()`/`beats_deployed()`, with false accepts counted over
+all 85 negatives of six speakers, as E64–E68 did (`score()` itself counts only its four scoreboard
+speakers' negatives, 32 of the 85).
+
+| | deployed `86b7105e` @A | A s0 `bc5444c3` | A s1 `09ed8445` | deployed @B | B s0 `2ca6551b` | B s1 `f9acafc8` |
+|---|---|---|---|---|---|---|
+| guided-only (n=51) | 51 | 50 | 49 | 51 | 49 | 51 |
+| false accepts (n=85) | 0 | 0 | 0 | 0 | **1** (spk19) | **1** (spk10) |
+| INT8 test, real rows (n=1,404) | 0.689 | 0.746 | 0.687 | 0.703 | 0.698 | 0.707 |
+| INT8 test, TTS rows | 0.651 (n=2,680) | 0.785 | 0.794 | **0.245** (n=600) | 0.332 | 0.285 |
+| val (float, best epoch) | — | 0.763 (ep 34) | 0.763 (ep 28) | — | 0.647 (ep 40) | 0.660 (ep 38) |
+| `passes()` | PASS | PASS | PASS | PASS | FAIL | FAIL |
+| `beats_deployed()` | | **no** (49.5 < 50) | | | **no** (0.7025 < 0.703; and both seeds fail `passes()`) | |
+
+Neither arm beats the deployed model; nothing is exported to the deploy path. On the scoreboard
+and the real rows the dedupe is inside the seed band (mean 50.0 vs 49.5 guided; 0.698/0.707 vs
+0.746/0.687 real), but it adds one false accept in each seed, on two different speakers'
+negatives (one plausible cause, not tested: 1,699 fewer training clips to separate commands from other speech), so
+removing the twins is not free and should land together with new voices (#131, #132), not alone. It
+does make the held-out TTS rows honest: what is left are Piper clips of voices outside train,
+and every model — the deployed one included — gets a quarter to a third of them right. Two causes
+are not separated here: unheard voices, and broken clips (the first second of a long Piper clip,
+see the edge finding above). The val drop (0.76 → 0.65)
+is the same correction; the best epoch moves later (28–34 → 38–40), which suggests that the
+leaked rows also steered the val-based checkpoint selection. Two seeds, one build: a direction,
+not a significant difference.
+
+**Ranked additions.** Real speakers first, where they exist: the owner's guided takes for the 15
+TTS-only classes (1–7 clips, 1–2 speakers each) are the cheapest real gain. For TTS, voice variety
+is what is missing, not clips. The data stays private, so the non-commercial clone licenses are
+acceptable; the model trained on them must stay non-commercial.
+
+| rank | source | voices | license | note |
+|---|---|---|---|---|
+| 1 | XTTS-v2 clones of many anonymous MSWC speakers (~6 s references from joined 1 s clips) | hundreds | CPML (non-commercial) | E64 cloned only the three scoreboard speakers; engine code on `exp/voice-clone` (#132) |
+| 2 | F5-TTS German (HPI fine-tune), same references | hundreds | CC-BY-NC weights | trained on German Common Voice / Emilia (#132) |
+| 3 | Parler-TTS multilingual | many (text-described) | Apache-2.0 | already an engine; the permissive control (#132) |
+| 4 | more Piper voices | ~8 families cached | MIT / per voice | ~3 % keep rate; fix the 1 s truncation first |
+| 5 | macOS `say`, regenerated with working voices | 9 | Apple | #131, needs a Mac |
+| 6 | NVIDIA Magpie TTS Multilingual 357M | 5 fixed (English speakers) | NVIDIA Open Model License | no cloning in this release; 93 % gate keep rate (probe below) — the cleanest filler |
+
+For every engine: synthesize the word inside a carrier sentence and cut it out with the context-cut
+alignment, so the gate and the 1 s window see one whole word.
+
+**Magpie probe.** 21 command words × 5 voices × 3 takes (seeded sampling), German, no text
+normalisation, resampled to 16 kHz, through the build's per-clip gate (forced-German Whisper):
+**294 of 315 kept (93 %)**, against Piper's ~3 % (E66, and this cache's 390 survivors). All 315
+are distinct waveforms; median 10,403 samples (35 over 1 s); median −25.5 dBFS, close to the
+device band. Misses: the short words (`an` 8/15, `auf` 11/15, `aus` 13/15, `zu` 12/15 — too short or
+heard as something else), `Licht` 13/15. Per voice 57–61 of 63. So Magpie is the cleanest
+single-word source measured here, but it adds five voices, not hundreds: a clean filler for the
+TTS-only classes, behind the clone sources for variety. Not yet trained on; the clips stay on the
+data host. The probe needed NeMo's tokenizer extras (`jieba`, `pyopenjtalk`, …) and ~3.4 GB of
+VRAM, so it cannot run beside a training run on a 6 GB card.
+
+**Use case.** All approved recordings are the owner's voice, so the scoreboard and the deploy rule
+already measure the product's main user; the TTS and clone sources serve the fallback for people
+who have not enrolled (E69/E71). Data stays private; `86b7105e` and `firmware/main/gen/` untouched.
+
+### E75 — light-only firmware: "Hey Bus, Licht an / Licht aus" as a two-intent build option (2026-11-21, host-only, feat/light-only)
+
+The owner asked for one firmware that does only "Hey Bus, Licht an" and "Hey Bus, Licht aus"
+(#133). `CONFIG_KWS_INTENTS_LIGHT_ONLY` (Kconfig, default off) restricts the window-close aligner
+(E72/E73, `intent_align`) to the two intents `Licht -> an` and `Licht -> aus`, and `wake.cc` drops
+any other intent the fallback parse produces. The wake model, the command model (`86b7105e`) and
+`gen/` are unchanged. `kws_de.window_intent` mirrors it (`LIGHT_ONLY`, `decode_window(allowed=…)`).
+
+**Host evaluation** (`scripts/eval-light-only.py`): the E72 posterior cache (same clips, same
+models), decoded with the full grammar and with the light-only decoder. "hits" = Licht an/aus
+phrases decoded to their own intent; "other" = other phrases decoded to Licht an/aus; false
+accepts over all 85 negatives.
+
+| model | full: hits / other / FA | light, tau 0.70: hits / other / FA | light, tau 0.60: hits / other / FA |
+|---|---|---|---|
+| deployed `86b7105e` | 3/33 / 11 / 0 | 3/33 / 12 / 0 | **7/33** / 17 / 0 |
+| gain2 s0 | 4/33 / 1 / 0 | 4/33 / 2 / 0 | 7/33 / 5 / 0 |
+| gain2 s1 | 3/33 / 0 / 1 | 3/33 / 0 / 0 | **10/33** / 1 / 0 |
+| gain2 s2 | 5/33 / 3 / 1 | 5/33 / 5 / 1 | 9/33 / 6 / 2 |
+
+**Restricting the candidates alone changes nothing** (tau 0.70: the same hits). The misses are
+not confusions with other intents — "wrong" is 0 everywhere — but windows that the decoder
+rejects. They come in two groups. (1) Cold start: many takes give one step, or `Licht` falls before
+the first full window, so only `an`/`aus` is seen (the host-eval artefact of E72; on the device the
+ring holds the wake pre-roll). (2) The path `Licht … an` is found, with confidence 0.53–0.70, just
+under `INTENT_ALIGN_TAU`. With two candidates instead of 49 a lower threshold is safer, so the
+light build uses `INTENT_ALIGN_TAU_LIGHT` = 0.60: hits about double on every model, false accepts
+stay 0 on three of the four (gain2 s2: 1 → 2). At 0.50 false accepts appear on the deployed model
+and gain2 s1 too. Every "other" decode is a zoned light command with the same action ("Licht Küche
+an" → `Licht an`), which is the intended behaviour of a light-only device.
+
+**Caveats.** 0.60 is chosen on the same 33 + 85 clips it is reported on — there is no held-out set
+with enough Licht an/aus takes; the cold-start artefact makes every hit figure pessimistic, so the
+device numbers decide. The option-on build compiles `intent.c` on the host (`test_intent_light`);
+`wake.cc`/`recognise.cc` with the option on are not compiled here (no ESP-IDF on this host).
+
+**Next.** Build with `CONFIG_KWS_INTENTS_LIGHT_ONLY=y`, flash, field session: "Hey Bus, Licht an /
+aus" takes plus negatives. If the device still misses, the next levers are the owner's own takes of
+the two phrases (enrollment, E71) or a dedicated Licht/an/aus/other model.
+
+### E76 — training without `say`: neural voices replace the clips, not the false-accept margin (2026-12-22, exp/e76-no-say)
+
+Owner decision after E74: no macOS `say` in the training data. The question is whether neural TTS
+can take its place. Two sources, both through the build's forced-German Whisper gate:
+
+| source | voices | generated | kept |
+|---|---|---|---|
+| NVIDIA Magpie TTS 357M | 5 fixed | 2,100 | 1,975 (94 %) |
+| Chatterbox Multilingual (MIT), zero-shot clones of the 40 MSWC speakers with the most clips | 40 | 836 of 840 | 793 (95 %) |
+
+The four missing Chatterbox clips are voices that trip a CUDA assert on one word. A second ASR,
+Parakeet TDT 0.6B v3, was tested as an extra gate and rejected: it accepts 238 of 430 real
+labelled clips (55 %), Whisper 362 of 430 (84 %). Known weakness of the gate: it asks whether the
+word occurs, so `zu zu` or `leise nacht` pass.
+
+**A clone leaks its source.** The split is disjoint in speaker ids, and a clone has its own id. In
+the draw for this cache, 7 of the 40 clones landed in train while their source speaker was in val
+or test. `split_three_way` now files a clone (`tts:<engine>:clone:<source>`) under its source
+(`kws_de.data.split_key`). The draw then ignores clones, so the Chatterbox arm has the same real
+rows as the control (17,891 / 1,953 / 1,653). Magpie's five new voice ids do change the draw, so
+the two arms with Magpie share a different real test set.
+
+**Result.** Every arm starts from `raw_clips_v3.pkl` without its 2,666 `say` clips
+(`scripts/cache-edit.py`), top-up off, `--synthetic-level -36 -24`, the deployed training recipe,
+split seed 0, training seeds 0/1. The deployed model is scored on each arm's own test split; false
+accepts are over all 85 negatives, as in E74.
+
+| arm | train rows (TTS) | model | guided (n=51) | false accepts (n=85) | INT8 real rows | deployed, same rows |
+|---|---|---|---|---|---|---|
+| control, no `say` | 20,115 (2,224) | s0 `7815d117` | 50 | 2 | 0.690 | 0.694 |
+| | | s1 `83ffe605` | 49 | 1 | 0.714 | |
+| + Magpie | 34,442 (17,624) | s0 `7d85b8b9` | 50 | 0 | 0.677 | 0.701 |
+| | | s1 `2574569b` | 49 | 3 | 0.711 | |
+| + Chatterbox | 25,299 (7,408) | s0 `72c067a0` | 49 | 3 | 0.693 | 0.728 |
+| | | s1 `f0be167c` | 47 | 1 | 0.702 | |
+| + Magpie + Chatterbox | 39,026 (22,208) | s0 `ab5af13e` | 49 | 2 | 0.689 | 0.684 |
+| | | s1 `fb519bd6` | 50 | 2 | 0.706 | |
+
+The deployed `86b7105e` scores 51 guided and 0 false accepts. **No arm passes `beats_deployed()`**,
+and seven of the eight models fail `passes()` on false accepts. Nothing is exported to the deploy
+path; `firmware/main/gen/` is untouched.
+
+- **False accepts are the blocker, and more TTS words do not remove them.** The eight models make
+  14 in total (3, 3, 4 and 4 per arm); E74's two models trained with `say` made none, and its
+  deduplicated arm one per seed. All added clips are command words, none is a negative.
+  Neural-voice clips of other words and near-misses for `_unknown_`: tested as E77.
+- **The real-row figure is noisier than the differences it is asked to judge.** The control and the
+  Chatterbox arm hold the same real test clips and differ only in the augmentation draws, yet the
+  deployed model moves from 0.694 to 0.728. Compare it within one build only.
+- Two seeds per arm: this rules out a large gain, and does not rank the arms.
+
+### E77 — synthetic negatives: the diagnosis holds, the remedy dilutes the real ones (2026-12-23, exp/e77-tts-negatives)
+
+In E76's data every synthetic clip is a command word, so "sounds synthetic" may predict "command".
+E77 adds synthetic clips to `_unknown_`, in the same Magpie and Chatterbox voices: 110 everyday and
+similar-sounding words (`nicht`, `Bach`, `Keller`, …) and 40 everyday sentences, none of them a
+phrase of the evaluation negatives. Of 1,349 generated clips Whisper rejected 98 for a command
+word; 896 word clips and 893 one-second sentence windows were kept. Base is E76's
+Magpie + Chatterbox arm, recipe and seeds unchanged. The 1,729 real non-silence test rows are
+identical in both builds.
+
+| arm | train rows | model | guided (n=51) | false accepts (n=85) | INT8 real rows |
+|---|---|---|---|---|---|
+| E76 Magpie + Chatterbox | 39,026 | s0 `ab5af13e` | 49 | 2 | 0.689 |
+| | | s1 `fb519bd6` | 50 | 2 | 0.706 |
+| + synthetic negatives | 53,021 | s0 `afa764a1` | 51 | 1 | 0.652 |
+| | | s1 `dafbdbcb` | 48 | 4 | 0.647 |
+
+The deployed `86b7105e` scores 51, 0 and 0.693 on the new split. Both new models fail `passes()` on
+false accepts. Nothing is exported to the deploy path; `firmware/main/gen/` is untouched.
+
+Recall by kind of row on the new test split (INT8, argmax):
+
+| model | real commands (n=833) | real `_unknown_` (n=896) | synthetic `_unknown_` (n=672) |
+|---|---|---|---|
+| deployed `86b7105e` | 0.695 | 0.634 | 0.402 |
+| E76 s0 / s1 | 0.749 / 0.761 | 0.602 / 0.623 | 0.100 / 0.170 |
+| E77 s0 / s1 | 0.754 / 0.727 | 0.492 / 0.510 | 0.308 / 0.344 |
+
+- **The shortcut is real.** The E76 models call only 10–17 % of synthetic non-commands
+  `_unknown_`, against 60–62 % of real ones. Part of that gap may be the items, which were chosen
+  to sound like commands; the deployed model finds them harder too.
+- **The real-row loss is mostly in `_unknown_`.** Real-command recall is 0.754 and 0.727; real
+  `_unknown_` recall falls by about 0.11.
+- **Likely cause: class weighting.** Training weights classes by inverse frequency, so more
+  `_unknown_` rows do not give the class more weight. The build turned the clips into 12,304
+  synthetic rows beside 3,990 real ones, and even with `--real-weight 3` the real rows' share of
+  the `_unknown_` loss drops from 100 % to 49 %. Not isolated by an ablation.
+- False accepts (1 and 4, against 2 and 2) do not separate the arms at two seeds; they do rule out
+  that this remedy removes them.
+- Untested: far fewer synthetic negatives, or a raised `_unknown_` weight that keeps the real rows'
+  loss share. More real negatives attack the same class without the dilution.
 
 ## Open questions
 

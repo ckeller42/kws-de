@@ -117,6 +117,17 @@ WAKE_WORD = "Hey Bus"
 # doubled reads like the word/sentence/negative sets (real wake positives,
 # not review pairs).
 WAKE_PROMPT_REPEATS = 5
+# Guided-recorder "Licht" session (#136): the light-only firmware's two
+# commands (#133) read whole, wake word included, LIGHT_TAKES takes each — the
+# positives for enrollment (E71) and the device test. (display, expected
+# intent): the take is QC'd like a Situationen answer (session.csv set
+# "elicit"), so the wake phrase is cut into approved/wake/ and the command
+# filed as a phrase.
+LIGHT_PROMPTS: list[tuple[str, str]] = [
+    ("Hey Bus, Licht an", "Licht an"),
+    ("Hey Bus, Licht aus", "Licht aus"),
+]
+LIGHT_TAKES = 10
 WAKE_LABELS = ["wake", "_not_"]
 DEVICES = ["Licht", "Kühlschrank", "Heizung", "Aufstelldach"]
 ZONES = ["Küche", "Dach", "Außen", "Lesen"]  # light zones — apply to Licht only
@@ -316,4 +327,70 @@ NEGATIVE_PROMPTS = [
     # it's a live DEVICES word), so an actual "Nacht ... Licht said
     # separately" near-miss cannot be built without tripping that guard.
     "das Zimmer war nachts stockdunkel",
+]
+# Guided-recorder "Alltag" session (#141): real `_unknown_` material that says
+# something other than NEGATIVE_PROMPTS, one take each. The first half carries
+# words that sound like commands (nicht, Fach, Haus, schneller, Zeitung). Takes
+# are written as set "negatives", so QC files them like the other negatives.
+EVERYDAY_PROMPTS = [
+    "das weiß ich leider nicht",
+    "heute kommt niemand mehr vorbei",
+    "ihr Gesicht war ganz rot",
+    "das Gewicht stimmt nicht",
+    "der Bach führt viel Wasser",
+    "wir treffen uns um acht",
+    "das Buch liegt im oberen Fach",
+    "der Hund schläft vor dem Haus",
+    "eine Maus lief über den Weg",
+    "draußen ist es windig",
+    "wir kaufen morgen frische Brötchen",
+    "ich laufe gern am Strand",
+    "der Wein liegt im Keller",
+    "der Teller ist noch schmutzig",
+    "wir müssen schneller gehen",
+    "er liest jeden Tag die Zeitung",
+    "die Leitung ist besetzt",
+    "unsere Reise dauert drei Wochen",
+    "die Wiese ist noch nass",
+    "das ist schon lange her gewesen",
+    "der Besen steht hinter der Tür",
+    "mein Onkel wohnt in Bremen",
+    "deine Ärmel sind viel länger",
+    "meine Schwester ist älter als ich",
+    "die Kirche ist gleich nebenan",
+    "möchtest du ein Stück Kuchen",
+    "die Kuh steht mitten im Weg",
+    "mein linker Schuh drückt",
+    "die Bahn hat wieder Verspätung",
+    "der Mann trägt einen Hut",
+    "es ist kurz nach fünf",
+    "das kostet zwanzig Euro",
+    "am Campingplatz bellen die Hunde",
+    "kennst du den Weg nach Hamburg",
+    "wir haben den Bus verpasst",
+    "der Bus fährt um neun",
+    "hier riecht es nach Kaffee",
+    "wo ist meine Brille",
+    "ich rufe dich später zurück",
+    "hast du die Fahrräder gesehen",
+    "der Tank ist fast leer",
+    "wir brauchen neues Gas",
+    "das Wasser kocht gleich",
+    "die Milch ist sauer geworden",
+    "kannst du kurz die Tür halten",
+    "ich suche mein Handy",
+    "wir bleiben noch eine Nacht",
+    "morgen fahren wir weiter",
+    "der Parkplatz ist leider voll",
+    "was kostet die Fähre",
+    "gibt es hier eine Dusche",
+    "das Essen schmeckt richtig gut",
+    "ich mag keine Tomaten",
+    "bitte sei vorsichtig",
+    "das habe ich ganz vergessen",
+    "der Film war ziemlich langweilig",
+    "wer hat gestern gewonnen",
+    "sie arbeitet in einer Schule",
+    "ich brauche eine Pause",
+    "danke für deine Hilfe",
 ]

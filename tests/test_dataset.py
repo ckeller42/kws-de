@@ -65,7 +65,8 @@ def test_build_persists_tts_filled_clips_to_cache(tmp_path, monkeypatch):
 
     monkeypatch.setattr(dataset, "_fill_with_tts", fake_fill_with_tts)
 
-    dataset.build(seed=0)
+    manifest = dataset.build(seed=0, dedupe=True, synthetic_level=(-36.0, -24.0))
+    assert manifest["dedupe"] is True and manifest["synthetic_level"] == (-36.0, -24.0)
 
     with open(tmp_path / "raw_clips_merged.pkl", "rb") as fh:  # noqa: S301
         saved = pickle.load(fh)
@@ -83,3 +84,26 @@ def test_load_split_prefix_selects_file(tmp_path, monkeypatch):
     )
     X, y, is_tts = dataset.load_split("test", prefix="features_v3")
     assert X.shape == (2, 49, 10) and list(y) == [1, 2] and list(is_tts) == [False, True]
+
+
+def test_drop_duplicate_clips_keeps_first_train_copy_and_drops_leaks():
+    from kws_de.dataset import drop_duplicate_clips
+
+    a, b, c = (np.full(4, v, np.float32) for v in (0.1, 0.2, 0.3))
+    train = {"Licht": [(a, "tts:say:A"), (a, "tts:say:B"), (b, "s1")]}
+    val = {"Licht": [(a, "tts:say:C"), (c, "s2"), (c, "s3")]}
+    test = {"Licht": [(c, "s4"), (b, "s5")]}
+    assert drop_duplicate_clips(train, val, test) == 4
+    assert [s for _, s in train["Licht"]] == ["tts:say:A", "s1"]
+    assert [s for _, s in val["Licht"]] == ["s2"]
+    assert [s for _, s in test["Licht"]] == ["s4"]  # c is in val, not train: kept
+
+
+def test_drop_duplicate_clips_ignores_retired_labels():
+    from kws_de.dataset import drop_duplicate_clips
+
+    a = np.full(4, 0.1, np.float32)
+    train = {"Wasser": [(a, "s1")], "Licht": [(a, "s2")]}
+    val = {"Wasser": [(a, "s3")]}
+    assert drop_duplicate_clips(train, val) == 0
+    assert train["Licht"] == [(a, "s2")]
