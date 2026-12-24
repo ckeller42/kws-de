@@ -196,6 +196,10 @@ def generate(out) -> None:
     p += _c_strings("KWS_ELICIT_PROMPTS", [d for d, _, _ in elicit])
     p += _c_strings("KWS_ELICIT_SLUGS", [s for _, s, _ in elicit])
     p += _c_strings("KWS_ELICIT_INTENTS", [i for _, _, i in elicit])
+    everyday = [(s, slug(s)) for s in config.EVERYDAY_PROMPTS]
+    p += f"#define KWS_NUM_EVERYDAY_PROMPTS {len(everyday)}\n"
+    p += _c_strings("KWS_EVERYDAY_PROMPTS", [d for d, _ in everyday])
+    p += _c_strings("KWS_EVERYDAY_SLUGS", [s for _, s in everyday])
     light = light_prompts()
     p += f"#define KWS_NUM_LIGHT_PROMPTS {len(light)}\n"
     p += f"#define KWS_LIGHT_TAKES {config.LIGHT_TAKES}\n"

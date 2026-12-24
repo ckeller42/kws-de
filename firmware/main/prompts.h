@@ -18,7 +18,7 @@
  * approved/scene/<token>/. */
 typedef enum {
     PROMPT_WORDS = 0, PROMPT_SENTENCES = 1, PROMPT_NEGS = 2, PROMPT_WAKE = 3, PROMPT_ELICIT = 4,
-    PROMPT_SCENE = 5, PROMPT_LIGHT = 6,
+    PROMPT_SCENE = 5, PROMPT_LIGHT = 6, PROMPT_EVERYDAY = 7,
 } prompt_set_t;
 /** @brief A shuffled walk through one prompt set. */
 typedef struct {
@@ -62,5 +62,6 @@ int         prompt_takes_per_prompt(prompt_set_t set);
  * ("words"|"sentences"|"negatives"|"wake"|"elicit"|"scene"). PROMPT_LIGHT
  * ("Licht", #136) is written as "elicit": its takes are QC'd exactly like a
  * Situationen answer — wake phrase cut into approved/wake/, the command filed
- * as a phrase and compared against the expected intent. */
+ * as a phrase and compared against the expected intent. PROMPT_EVERYDAY
+ * ("Alltag", #141) is written as "negatives". */
 const char *prompt_set_name(prompt_set_t set);

@@ -98,6 +98,14 @@ int main(void)
         prompt_advance(&a);
     }
 
+    /* everyday ("Alltag", #141) set: one take per sentence, written as set
+       "negatives" so QC files it like the other negatives. */
+    prompt_session_init(&a, PROMPT_EVERYDAY, 1);
+    assert(a.count == KWS_NUM_EVERYDAY_PROMPTS && a.count == 60);
+    assert(!strcmp(prompt_set_name(PROMPT_EVERYDAY), "negatives"));
+    assert(prompt_takes_per_prompt(PROMPT_EVERYDAY) == 1);
+    assert(prompt_cap_ms(PROMPT_EVERYDAY) == 6000 && prompt_hangover_ms(PROMPT_EVERYDAY) == 1200);
+
     puts("test_prompts OK");
     return 0;
 }

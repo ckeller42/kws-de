@@ -33,7 +33,8 @@ void app_set_mode(ui_mode_t m)
     ESP_LOGI(TAG, "mode %d -> %d", s_mode, m);
     if (s_mode == UI_MODE_RECORD || s_mode == UI_MODE_RECORD_WAKE ||
         s_mode == UI_MODE_RECORD_ELICIT || s_mode == UI_MODE_RECORD_SCENE ||
-        s_mode == UI_MODE_RECORD_WORDS || s_mode == UI_MODE_RECORD_LIGHT)
+        s_mode == UI_MODE_RECORD_WORDS || s_mode == UI_MODE_RECORD_LIGHT ||
+        s_mode == UI_MODE_RECORD_EVERYDAY)
         record_post(REC_CMD_PAUSE);
     if (s_mode == UI_MODE_USB) ESP_ERROR_CHECK(usb_drive_exit());
     if (s_mode == UI_MODE_RECOGNISE) recognise_set_active(false);
@@ -63,6 +64,7 @@ void app_set_mode(ui_mode_t m)
        commands with the wake word; same shape as the scene session. */
     if (m == UI_MODE_RECORD_WORDS) { ui_show_record(); record_post(REC_CMD_START_WORDS_SESSION); }
     if (m == UI_MODE_RECORD_LIGHT) { ui_show_record(); record_post(REC_CMD_START_LIGHT_SESSION); }
+    if (m == UI_MODE_RECORD_EVERYDAY) { ui_show_record(); record_post(REC_CMD_START_EVERYDAY_SESSION); }
     if (m == UI_MODE_RECOGNISE) { ui_show_recognise(); recognise_set_active(true); }
     /* Wake mode measures the wake model alone: the command recogniser stays off
        so nothing else competes for the mic, the CPU, or the screen. */

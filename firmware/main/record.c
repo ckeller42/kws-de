@@ -416,6 +416,12 @@ static void record_task(void *arg)
             prompt_session_init(&s_prompts, PROMPT_LIGHT, (uint32_t)esp_timer_get_time());
             s_paused = 0;
             break;
+        case REC_CMD_START_EVERYDAY_SESSION:
+            s_take_idx = 0; s_saved_takes = 0;
+            nvs_bump_speaker();
+            prompt_session_init(&s_prompts, PROMPT_EVERYDAY, (uint32_t)esp_timer_get_time());
+            s_paused = 0;
+            break;
         }
     }
 }

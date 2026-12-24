@@ -27,6 +27,22 @@ def test_negative_prompts_exclude_fused_scene_trigger_words():
         assert not (set(p.lower().split()) & single_word_triggers), p
 
 
+def test_everyday_prompts_are_new_and_pass_the_negatives_gate():
+    """The Alltag set (#141): no command word (QC's own gate), no scene trigger,
+    no sentence the negative set already has, and slugs that file apart."""
+    from kws_de.qc import content_gate, normalise, vocab
+
+    everyday = config.EVERYDAY_PROMPTS
+    slugs = {firmware_gen.slug(p) for p in everyday}
+    assert len(slugs) == len(everyday) == 60
+    assert not slugs & {firmware_gen.slug(p) for p in config.NEGATIVE_PROMPTS}
+    triggers = {firmware_gen.slug(t) for t in config.SCENE_TRIGGER_PROMPTS.values()}
+    for p in everyday:
+        assert content_gate("negatives", "", p) == (1.0, None), p
+        assert not set(normalise(p)) & set(vocab()), p
+        assert not any(t in firmware_gen.slug(p) for t in triggers), p
+
+
 def test_slug_is_ascii_and_stable():
     assert firmware_gen.slug("Kühlschrank") == "kuehlschrank"
     assert firmware_gen.slug("Licht Außen an") == "licht-aussen-an"

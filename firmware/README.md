@@ -39,6 +39,9 @@ selection screen" below).
   "Hey Bus, Licht aus", 10 takes each (`config.LIGHT_PROMPTS`,
   `config.LIGHT_TAKES`). The positives for enrollment (E71) and the device
   test. QC'd like a Situationen answer (see the walkthrough below).
+- **Alltag mode** ("Alltag aufnehmen") — 60 everyday sentences without a
+  command word (`config.EVERYDAY_PROMPTS`), one take each. Varied real
+  negatives against false accepts (paper notes E77); filed as set `negatives`.
 - **Recognise mode** — an on-device keyword recogniser: mic -> MFCC -> the
   int8 TFLite Micro model -> the same streaming detector logic as
   `kws_de.stream`, shown live on the LCD and logged to the recording
@@ -106,9 +109,10 @@ docker run --rm -v "$PWD/firmware:/project" -w /project --device=/dev/ttyACM0 \
 ## Modes and the selection screen
 
 The device boots into a dark-theme selection menu: a small "kws-de" title
-over a column of ten buttons — **Assistent**, **Recognition**, **Hey
+over a column of eleven buttons — **Assistent**, **Recognition**, **Hey
 Bus**, **Record**, **Hey Bus aufnehmen**, **Situationen**, **Szenen
-aufnehmen**, **Einzelwort aufnehmen**, **Licht aufnehmen**, **USB** — each
+aufnehmen**, **Einzelwort aufnehmen**, **Licht aufnehmen**, **Alltag
+aufnehmen**, **USB** — each
 switching straight to that mode. Every mode's own back/abort button returns
 to this menu; no mode links directly to another mode. `app_set_mode()`
 (`firmware/main/main.c`) is the only place that suspends/resumes the
@@ -188,9 +192,14 @@ command is filed as a phrase, and `expected_match` says whether it was
 heard as meant. Recording cap 9.8 s, 1200 ms hangover. The progress line
 reads `Licht <n>/2 - take <t>/10`.
 
+**Alltag aufnehmen** bumps the speaker id, then walks the 60 everyday
+sentences in shuffled order, one read each, straight to the success screen.
+Takes land under `spkNN/_neg_/<slug>_NNN.wav` with `set` = `negatives`;
+recording cap 6 s, 1200 ms hangover.
+
 **What to record for the light-only firmware.** One session per speaker of
 **Licht aufnehmen** (20 takes) gives the positives; **Record** (sentences
-then negatives) gives the negatives, the false-accept set the deploy rule
+then negatives) and **Alltag aufnehmen** give the negatives, the false-accept set the deploy rule
 counts; **Einzelwort aufnehmen** adds the isolated `Licht`, `an` and `aus`
 (and every other command word) for training; **Hey Bus aufnehmen** adds
 wake positives. Pull with `scripts/pull-recordings.sh`, then run QC.
