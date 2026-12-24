@@ -86,8 +86,9 @@ def drop_duplicate_clips(train: dict, *others: dict) -> int:
     for the cached clips: 2,666 `say` clips are 120 waveforms, each filed under all nine
     voice ids, so the speaker-disjoint split put every val/test `say` clip's twin in train.
     Keeps the first copy within `train`; drops from each of `others` any clip already in
-    `train` or earlier in that split. The speaker draw is untouched, so real rows stay the
-    same. Returns the number of clips dropped."""
+    `train` or earlier in that split. Labels that are no class (retired words still in the
+    cache) build no rows, so they are skipped: their clip must not displace a class clip. The
+    speaker draw is untouched, so real rows stay the same. Returns the number of clips dropped."""
 
     def key(clip) -> bytes:
         return hashlib.sha1(np.asarray(clip, np.float32).tobytes()).digest()
@@ -95,6 +96,8 @@ def drop_duplicate_clips(train: dict, *others: dict) -> int:
     def drop(split: dict, seen: set) -> int:
         n = 0
         for label, items in split.items():
+            if label not in config.COMMAND_LABELS:
+                continue
             keep = []
             for c, s in items:
                 k = key(c)

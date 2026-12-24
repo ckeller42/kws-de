@@ -5649,10 +5649,10 @@ the first, ad-hoc audit (#129), confirmed or rejected:
 | Piper: 390 clips from 108 voices | confirmed (390 distinct waveforms); the first audit's per-label voice counts were wrong (it grouped all voices as one) |
 
 **The leak.** The speaker id of a TTS clip is its voice, and the split is speaker-disjoint. With nine
-voice ids on one waveform, every val/test `say` clip has an exact twin in train: seed 0 val 308/308,
-test 298/298 (seeds 1 and 2 the same, or no `say` in test at all). The cache as of 7 October
+voice ids on one waveform, every val/test `say` clip has an exact twin in train: seed 0 val 270/270,
+test 260/260 (class labels; seeds 1 and 2 the same, or no `say` in test at all). The cache as of 7 October
 (sha256 `015c8c4e…`, the copy kept from before the first run on this host, 5,338 clips) carries
-the same 120-waveform pool and the same leak (seed 0: test 599/599), so E68's 0.898 on
+the same 120-waveform pool and the same leak (seed 0: test 523/523), so E68's 0.898 on
 level-matched TTS rows most likely measured recall of training clips, not unseen voices. The deploy rule is not affected:
 it reads the guided scoreboard and the REAL test rows.
 
@@ -5662,7 +5662,8 @@ the same clips. Opt-in, so a default build still leaks; making it the default is
 
 **A/B under the deploy rule.** Same cache copy (top-up off, `KWS_TTS_ENGINES=" "`), same split seed
 0, `--synthetic-level -36 -24` (the E68 gain2 recipe), deployed training recipe, training seeds 0/1,
-one build per arm: A without, B with `--dedupe` (2,546 clips dropped; 33,524 → 19,932 train rows).
+one build per arm: A without, B with `--dedupe` (2,546 clips dropped, 317 of them of
+retired labels that build no rows; 33,524 → 19,932 train rows).
 The deployed model is scored on each arm's own test split: the dedupe changes the augmentation
 draws, so the real rows are the same clips with different noise. Scoring:
 `scripts/recipe-grid.py` `score()`/`passes()`/`beats_deployed()`, with false accepts counted over
@@ -5682,7 +5683,7 @@ speakers' negatives, 32 of the 85).
 Neither arm beats the deployed model; nothing is exported to the deploy path. On the scoreboard
 and the real rows the dedupe is inside the seed band (mean 50.0 vs 49.5 guided; 0.698/0.707 vs
 0.746/0.687 real), but it adds one false accept in each seed, on two different speakers'
-negatives (one plausible cause, not tested: 2,546 fewer training rows to separate commands from other speech), so
+negatives (one plausible cause, not tested: 1,699 fewer training clips to separate commands from other speech), so
 removing the twins is not free and should land together with new voices (#131, #132), not alone. It
 does make the held-out TTS rows honest: what is left are Piper clips of voices outside train,
 and every model — the deployed one included — gets a quarter to a third of them right. Two causes

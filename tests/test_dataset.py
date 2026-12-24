@@ -90,10 +90,20 @@ def test_drop_duplicate_clips_keeps_first_train_copy_and_drops_leaks():
     from kws_de.dataset import drop_duplicate_clips
 
     a, b, c = (np.full(4, v, np.float32) for v in (0.1, 0.2, 0.3))
-    train = {"x": [(a, "tts:say:A"), (a, "tts:say:B"), (b, "s1")]}
-    val = {"x": [(a, "tts:say:C"), (c, "s2"), (c, "s3")]}
-    test = {"x": [(c, "s4"), (b, "s5")]}
+    train = {"Licht": [(a, "tts:say:A"), (a, "tts:say:B"), (b, "s1")]}
+    val = {"Licht": [(a, "tts:say:C"), (c, "s2"), (c, "s3")]}
+    test = {"Licht": [(c, "s4"), (b, "s5")]}
     assert drop_duplicate_clips(train, val, test) == 4
-    assert [s for _, s in train["x"]] == ["tts:say:A", "s1"]
-    assert [s for _, s in val["x"]] == ["s2"]
-    assert [s for _, s in test["x"]] == ["s4"]  # c is in val, not train: kept
+    assert [s for _, s in train["Licht"]] == ["tts:say:A", "s1"]
+    assert [s for _, s in val["Licht"]] == ["s2"]
+    assert [s for _, s in test["Licht"]] == ["s4"]  # c is in val, not train: kept
+
+
+def test_drop_duplicate_clips_ignores_retired_labels():
+    from kws_de.dataset import drop_duplicate_clips
+
+    a = np.full(4, 0.1, np.float32)
+    train = {"Wasser": [(a, "s1")], "Licht": [(a, "s2")]}
+    val = {"Wasser": [(a, "s3")]}
+    assert drop_duplicate_clips(train, val) == 0
+    assert train["Licht"] == [(a, "s2")]

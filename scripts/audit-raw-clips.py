@@ -3,7 +3,8 @@
 Prints, per command label, the clip count by source with the distinct speaker/voice ids and
 (for TTS) the distinct waveforms; the median level per source; the clip-shape findings; exact
 duplicates; and how many val/test clips have an exact twin in train under the build's own
-split. Nothing is written.
+split. Nothing is written. The audit does not run the build's TTS top-up: if a build adds
+clips to the cache, new voice ids change the speaker draw and with it the twin counts.
 
 Usage:
   uv run --no-sync python scripts/audit-raw-clips.py [--cache raw_clips_v3.pkl] [--seed 0]
@@ -163,13 +164,16 @@ def main() -> None:
 
     print(
         f"\n== exact twins across the build's split (seed {args.seed}, rec/ctx forced to train) =="
+        "\n  (cache as it is, class labels only; a TTS top-up in the build can change the draw)"
     )
     tr, va, te = split_three_way(ws, np.random.default_rng(args.seed), keep_speaker=True)
     force_rec_to_train(tr, va, te)
-    train_keys = {wave_key(x) for v in tr.values() for x, _ in v}
+    train_keys = {wave_key(x) for w, v in tr.items() if w in labels for x, _ in v}
     for name, split in (("val", va), ("test", te)):
         tw = collections.Counter()
-        for v in split.values():
+        for w, v in split.items():
+            if w not in labels:
+                continue
             for x, s in v:
                 tw[(src(s), "n")] += 1
                 tw[(src(s), "twin")] += wave_key(x) in train_keys
