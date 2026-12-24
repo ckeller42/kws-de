@@ -5729,6 +5729,57 @@ VRAM, so it cannot run beside a training run on a 6 GB card.
 already measure the product's main user; the TTS and clone sources serve the fallback for people
 who have not enrolled (E69/E71). Data stays private; `86b7105e` and `firmware/main/gen/` untouched.
 
+### E76 — training without `say`: neural voices replace the clips, not the false-accept margin (2026-12-22, exp/e76-no-say)
+
+Owner decision after E74: no macOS `say` in the training data. The question is whether neural TTS
+can take its place. Two sources, both through the build's forced-German Whisper gate:
+
+| source | voices | generated | kept |
+|---|---|---|---|
+| NVIDIA Magpie TTS 357M | 5 fixed | 2,100 | 1,975 (94 %) |
+| Chatterbox Multilingual (MIT), zero-shot clones of the 40 MSWC speakers with the most clips | 40 | 836 of 840 | 793 (95 %) |
+
+The four missing Chatterbox clips are voices that trip a CUDA assert on one word. A second ASR,
+Parakeet TDT 0.6B v3, was tested as an extra gate and rejected: it accepts 238 of 430 real
+labelled clips (55 %), Whisper 362 of 430 (84 %). Known weakness of the gate: it asks whether the
+word occurs, so `zu zu` or `leise nacht` pass.
+
+**A clone leaks its source.** The split is disjoint in speaker ids, and a clone has its own id. In
+the draw for this cache, 7 of the 40 clones landed in train while their source speaker was in val
+or test. `split_three_way` now files a clone (`tts:<engine>:clone:<source>`) under its source
+(`kws_de.data.split_key`). The draw then ignores clones, so the Chatterbox arm has the same real
+rows as the control (17,891 / 1,953 / 1,653). Magpie's five new voice ids do change the draw, so
+the two arms with Magpie share a different real test set.
+
+**Result.** Every arm starts from `raw_clips_v3.pkl` without its 2,666 `say` clips
+(`scripts/cache-edit.py`), top-up off, `--synthetic-level -36 -24`, the deployed training recipe,
+split seed 0, training seeds 0/1. The deployed model is scored on each arm's own test split; false
+accepts are over all 85 negatives, as in E74.
+
+| arm | train rows (TTS) | model | guided (n=51) | false accepts (n=85) | INT8 real rows | deployed, same rows |
+|---|---|---|---|---|---|---|
+| control, no `say` | 20,115 (2,224) | s0 `7815d117` | 50 | 2 | 0.690 | 0.694 |
+| | | s1 `83ffe605` | 49 | 1 | 0.714 | |
+| + Magpie | 34,442 (17,624) | s0 `7d85b8b9` | 50 | 0 | 0.677 | 0.701 |
+| | | s1 `2574569b` | 49 | 3 | 0.711 | |
+| + Chatterbox | 25,299 (7,408) | s0 `72c067a0` | 49 | 3 | 0.693 | 0.728 |
+| | | s1 `f0be167c` | 47 | 1 | 0.702 | |
+| + Magpie + Chatterbox | 39,026 (22,208) | s0 `ab5af13e` | 49 | 2 | 0.689 | 0.684 |
+| | | s1 `fb519bd6` | 50 | 2 | 0.706 | |
+
+The deployed `86b7105e` scores 51 guided and 0 false accepts. **No arm passes `beats_deployed()`**,
+and seven of the eight models fail `passes()` on false accepts. Nothing is exported to the deploy
+path; `firmware/main/gen/` is untouched.
+
+- **False accepts are the blocker, and more TTS words do not remove them.** The eight models make
+  14 in total (3, 3, 4 and 4 per arm); E74's two models trained with `say` made none, and its
+  deduplicated arm one per seed. All added clips are command words, none is a negative. Untested
+  next step: neural-voice clips of other words and near-misses for `_unknown_`.
+- **The real-row figure is noisier than the differences it is asked to judge.** The control and the
+  Chatterbox arm hold the same real test clips and differ only in the augmentation draws, yet the
+  deployed model moves from 0.694 to 0.728. Compare it within one build only.
+- Two seeds per arm: this rules out a large gain, and does not rank the arms.
+
 ## Open questions
 
 - Grouped speaker k-fold evaluation (spec §9): single split tests few independent real voices,
