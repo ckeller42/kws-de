@@ -5773,12 +5773,54 @@ path; `firmware/main/gen/` is untouched.
 
 - **False accepts are the blocker, and more TTS words do not remove them.** The eight models make
   14 in total (3, 3, 4 and 4 per arm); E74's two models trained with `say` made none, and its
-  deduplicated arm one per seed. All added clips are command words, none is a negative. Untested
-  next step: neural-voice clips of other words and near-misses for `_unknown_`.
+  deduplicated arm one per seed. All added clips are command words, none is a negative.
+  Neural-voice clips of other words and near-misses for `_unknown_`: tested as E77.
 - **The real-row figure is noisier than the differences it is asked to judge.** The control and the
   Chatterbox arm hold the same real test clips and differ only in the augmentation draws, yet the
   deployed model moves from 0.694 to 0.728. Compare it within one build only.
 - Two seeds per arm: this rules out a large gain, and does not rank the arms.
+
+### E77 — synthetic negatives: the diagnosis holds, the remedy dilutes the real ones (2026-12-23, exp/e77-tts-negatives)
+
+In E76's data every synthetic clip is a command word, so "sounds synthetic" may predict "command".
+E77 adds synthetic clips to `_unknown_`, in the same Magpie and Chatterbox voices: 110 everyday and
+similar-sounding words (`nicht`, `Bach`, `Keller`, …) and 40 everyday sentences, none of them a
+phrase of the evaluation negatives. Of 1,349 generated clips Whisper rejected 98 for a command
+word; 896 word clips and 893 one-second sentence windows were kept. Base is E76's
+Magpie + Chatterbox arm, recipe and seeds unchanged. The 1,729 real non-silence test rows are
+identical in both builds.
+
+| arm | train rows | model | guided (n=51) | false accepts (n=85) | INT8 real rows |
+|---|---|---|---|---|---|
+| E76 Magpie + Chatterbox | 39,026 | s0 `ab5af13e` | 49 | 2 | 0.689 |
+| | | s1 `fb519bd6` | 50 | 2 | 0.706 |
+| + synthetic negatives | 53,021 | s0 `afa764a1` | 51 | 1 | 0.652 |
+| | | s1 `dafbdbcb` | 48 | 4 | 0.647 |
+
+The deployed `86b7105e` scores 51, 0 and 0.693 on the new split. Both new models fail `passes()` on
+false accepts. Nothing is exported to the deploy path; `firmware/main/gen/` is untouched.
+
+Recall by kind of row on the new test split (INT8, argmax):
+
+| model | real commands (n=833) | real `_unknown_` (n=896) | synthetic `_unknown_` (n=672) |
+|---|---|---|---|
+| deployed `86b7105e` | 0.695 | 0.634 | 0.402 |
+| E76 s0 / s1 | 0.749 / 0.761 | 0.602 / 0.623 | 0.100 / 0.170 |
+| E77 s0 / s1 | 0.754 / 0.727 | 0.492 / 0.510 | 0.308 / 0.344 |
+
+- **The shortcut is real.** The E76 models call only 10–17 % of synthetic non-commands
+  `_unknown_`, against 60–62 % of real ones. Part of that gap may be the items, which were chosen
+  to sound like commands; the deployed model finds them harder too.
+- **The real-row loss is mostly in `_unknown_`.** Real-command recall is 0.754 and 0.727; real
+  `_unknown_` recall falls by about 0.11.
+- **Likely cause: class weighting.** Training weights classes by inverse frequency, so more
+  `_unknown_` rows do not give the class more weight. The build turned the clips into 12,304
+  synthetic rows beside 3,990 real ones, and even with `--real-weight 3` the real rows' share of
+  the `_unknown_` loss drops from 100 % to 49 %. Not isolated by an ablation.
+- False accepts (1 and 4, against 2 and 2) do not separate the arms at two seeds; they do rule out
+  that this remedy removes them.
+- Untested: far fewer synthetic negatives, or a raised `_unknown_` weight that keeps the real rows'
+  loss share. More real negatives attack the same class without the dilution.
 
 ## Open questions
 
